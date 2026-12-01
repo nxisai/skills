@@ -2,6 +2,17 @@
 
 Notable changes to the skills. Only the latest commit on `main` is supported; reinstall the skills to pick up a change.
 
+## 2026-11-30
+
+### Added: typed-retrieval draws events as event cards
+
+- Events (`Event` and every subtype) now draw as their own card instead of a generic one. The card shows when the event is, in its own time zone, and where it is: the venue and city, "Online", or both.
+- The card leads with **Get tickets** or **Register**, which opens the event's own page, then **Add to calendar** and **Directions**.
+- Cancelled, postponed, rescheduled and past events are shown plainly and drop the ticket button. Sold out and not yet on sale ("On sale Jun 1") show as disabled buttons.
+- Prices come from the event's offers ("From $48"). An event with no offers shows no price and never "Free".
+- A festival's days or a conference's sessions are listed: 3, then "Show all".
+- `references/renderer-spec.json` is updated. Events are now built, so job postings and education programs are the only kinds still drawn as generic cards.
+
 ## 2026-11-28
 
 ### Changed: agent-model-proxy applies guardrails by default

@@ -11,7 +11,7 @@ description: >
 license: Apache-2.0
 metadata:
   author: nxisai
-  version: 1.3
+  version: 1.4
   type_group: _general
   schema_types: []
 allowed_tools:
@@ -119,7 +119,7 @@ The NxisAI app and the on-page agent draw the same records the same way, from on
 
 - Look it up in the spec's `types` map, which covers 496 schema.org types. Each takes its nearest ancestor's archetype, so `Plumber` → `place` and `NewsArticle` → `readable`.
 - If the record has several types, the archetype listed first in `archetypes` wins.
-- Archetypes with `phase` above 1 (`happening` and `opportunity`) are not built yet, and neither are types the map lacks. Draw those as `thing`.
+- Archetypes with `phase` above 1 (`opportunity`) are not built yet, nor are the types an archetype lists as `deferred` (`CourseInstance`, which waits for courses), nor types the map lacks. Draw those as `thing`.
 
 | Archetype | Heading | Title | Byline | Lead button |
 |---|---|---|---|---|
@@ -129,6 +129,7 @@ The NxisAI app and the on-page agent draw the same records the same way, from on
 | `opinion` (Review, Rating) | Reviews | "Review of {`itemReviewed.name`}" | none | **More about {it}** (sends "Tell me about {it}"); no Call and no Their page |
 | `media` (MediaObject, so VideoObject and AudioObject; PodcastEpisode, Episode, Clip, Movie, MusicRecording) | Media | `name` | `partOfSeries.name`, else the type in words · "Episode {`episodeNumber`}"; then its length from `duration` | **Listen** (the `ListenAction` target) when it has one, else **Their page** |
 | `series` (CreativeWorkSeries, PodcastSeries, Course, TVSeries) | Series and courses | `name` | kind ("Podcast", "Course") · `publisher`, else `author` · "{n} episodes" | **Listen to the latest** free part, else **Subscribe to listen**, else **Their page** |
+| `happening` (Event and every subtype: Festival, MusicEvent, ConferenceEvent, EventSeries) | Events | `name` | kind · when · where | **Get tickets** or **Register** on the event's page, then **Add to calendar** and **Directions** |
 | `readable` (Article, HowTo, Recipe, Book, CreativeWork) | Articles | `name`, else `headline` | `publisher` · `author` · `datePublished` date | **Read**, or **Read the preview** when paywalled, linking to `url` |
 | `thing` (anything else) | Other | `name`, else the type in words | the type in words | the action CTA |
 
@@ -136,6 +137,19 @@ Further rules:
 
 - A review's stars are its own `reviewRating`, shown without a count, since one review is not an aggregate.
 - **Media and series.** A media item's Listen is worded by its access with the spec's `ListenAction` labels: **Listen to preview** for a free preview, and one button, **Subscribe to listen** (or **Sign up to listen** for a free sign-up), opening its `SubscribeAction` target when listening needs a subscription. A series lists its parts (`hasPart`) as rows of their own, with its badge said from them with `seriesAccess`, and each part's access with `partAccess`.
+- **Events.** The spec's `happening` block holds the card's words; use them as written.
+  - *Kind* is `happening.kinds` for the type ("Concert", "Conference"), else the type in words ("Festival"), else "Event".
+  - *When* is said in the event's own time zone, as its `startDate` and `endDate` write it: "Sat Mar 20, 2027, 7–10 pm", or "Sat Jul 24 – Sun Jul 25" for several days, with the year only when it isn't this one. Name the zone only when it differs from the person's: by `eventSchedule.scheduleTimezone` when the record gives one ("EDT"), else by the offset ("UTC−4"). A time with no offset is local time, with no zone. A date field that holds prose shows no date.
+  - *Where* is the venue's name and city, "Online", or both, by `eventAttendanceMode` (or, when it doesn't say, by whether `location` is a place or a `VirtualLocation`).
+  - *Status* from `eventStatus` is shown plainly: "Cancelled", "Postponed", "Rescheduled" (with "Moved from {date}" from `previousStartDate`), "Moved online". A cancelled or postponed event has no ticket, calendar or directions button; a rescheduled one keeps the calendar and directions but has no ticket action; one moved online keeps its tickets.
+  - *Past.* An event whose end (or start, when it names no end) has passed says "Past" and has no ticket, calendar or directions button. List upcoming events soonest first, then past ones.
+  - *Access* comes from `offers`: "Free" for a price of 0 or `isAccessibleForFree: true`; the price; "From $48" when the offers' prices differ; "Sold out" when every offer's `availability` is `SoldOut`; "On sale Jun 1" when every open offer's `validFrom` is ahead. Sold out and not yet on sale are shown on a disabled ticket button. With no offers, show no price and never "Free".
+  - *People.* "By" the `organizer` and "With" the `performer`s, the first two then "{n} more" when there are more than three; `superEvent` as "Part of {name}".
+  - *Parts.* `subEvent` (a festival's days, a conference's sessions) as rows sorted by start, each with its time and access; a part with no offers of its own is "With a pass" when the event has a price, "Free" when the event is free, and says nothing when the event doesn't say. Show 3, then "Show all {n}".
+  - *Get tickets* (`BuyAction`, `OrderAction`) or *Register* (`RegisterAction`, `RsvpAction`, or any other ticket source on a free event) is worded with the badge ("Get tickets · From $48", "Register · Free") and opens the event's page: a declared action's `nxis:pageUrl`, else its `target`; else the page of the site's own ticket form (`nxis:pageUrl`); else the `url` of an offer that is on sale. Never a form's submit endpoint; with no page, there is no ticket button. With `nxis:onPageAgent: true`, add `nxis_handoff` as for any self-page action (below). The NxisAI app reports a tap on Get tickets as `purchase_start` and on Register as `register_start`; only the site's own confirmation counts as a purchase. This skill reports nothing.
+  - *Add to calendar* opens the site's own `.ics` when the record gives one (in `url`, `sameAs` or an action's `target`). Otherwise it opens the calendar file the site's NxisAI server builds from the record: `/ics/<record>.ics` on the site's MCP host, where `<record>` is the record's `@id` in base64url with no padding (a Hub result names the folder as `site.calendar`). With neither, or with no date, there is no calendar button.
+  - *Directions* is a map search on the venue's street address, for an in-person event only; with no street address, the venue's own page ("Venue page"). An online event has no Directions.
+  - **Their page** follows when the record's `url` isn't already one of the buttons. At most three buttons.
 - A title falls back to the type in words ("Home and construction business"), never "Untitled" while the record holds a label.
 - **Access badge.** Read it from markup sites already publish for Google:
   - an action's `actionAccessibilityRequirement`: `requiresSubscription` gives **Subscription**; `expectsAcceptanceOf` an Offer with a price gives that price;
@@ -155,8 +169,8 @@ Choose the CTA by the action's `@type` alone. Records may spell it as a full IRI
 | `ReserveAction` | Reserve | Reserve at {name} | Reservation Funnel |
 | `ScheduleAction` | Book an appointment | Book an appointment at {name} | Reservation Funnel |
 | `ApplyAction` | Apply | Apply to {title} | Application Funnel |
-| `BuyAction`, `OrderAction`, `PreOrderAction`, `DonateAction`, `PayAction` | none | none: **Their page** links to the record's `url` | none (Commerce Checkout is outside this library) |
-| `RsvpAction`, `RegisterAction`, `DownloadAction` | none | none: **Their page** links to the record's `url` | none yet |
+| `BuyAction`, `OrderAction`, `PreOrderAction`, `DonateAction`, `PayAction` | none (on an event: **Get tickets**) | none: **Their page** links to the record's `url`; an event's **Get tickets** opens its ticket page | none (Commerce Checkout is outside this library) |
+| `RsvpAction`, `RegisterAction`, `DownloadAction` | none (on an event: **Register**) | none: **Their page** links to the record's `url`; an event's **Register** opens its registration page | none yet |
 | `ViewAction`, `ReadAction`, `WatchAction`, `SearchAction`, `FindAction`, `InteractAction` | none | none | none |
 
 Rules that go with the table:
@@ -189,7 +203,7 @@ Rules that go with the table:
 
 1. **List** — `nxis_list_types` → `["Event", "MusicEvent", "Organization", "Person", "BlogPosting"]`; report the inventory.
 2. **Query** — `nxis_query` on `MusicEvent` (most specific) with `offers.price LESS_THAN 20`, limit 10 → two matches.
-3. **Present** — both events as cards with date, venue and price. Each record carries a `BuyAction`, which maps to no CTA: buying a ticket is a paid conversion this library does not handle, so each card links **Their page** to the event's `url`.
+3. **Present** — "Concerts under $20", then both as event cards: "Concert", the date and time in the event's own time zone, the venue and city, and the price ("$15", or "From $12"). Each record carries a `BuyAction`, so each card leads with **Get tickets · $15**, opening the event's ticket page (the action's `nxis:pageUrl`, else its target); buying happens there, since this library does not take payments. **Add to calendar** and **Directions** follow. If one is sold out, its button reads "Sold out" and is disabled.
 
 **User:** "Who's the best-rated electrician here?"
 

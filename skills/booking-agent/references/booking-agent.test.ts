@@ -34,6 +34,7 @@ import {
   BookingExecutor,
   bookingAgentCard,
   bookingEndpoint,
+  claudeModel,
   extensionPart,
   isYes,
   memoryProgress,
@@ -49,6 +50,7 @@ import {
   type BookingModel,
   type BookingSite,
   type Message,
+  type MessagesClient,
   type ProgressStore,
 } from './agent-core';
 import { FIELDS, RULES, exampleSite, memoryAvailability, memorySink, webhookSink, type MemoryCalendar } from './example-site';
@@ -829,3 +831,59 @@ describe('rules', () => {
   });
 });
 
+
+// ── The Claude adapter ──────────────────────────────────────────────────────
+
+/**
+ * The request `claudeModel` sends, against the Messages API's rules for current Claude models. A forced
+ * `tool_choice` (`any` or `tool`) is a 400 on Claude Sonnet 5.5, Opus 5.5 and Fable before any model runs, and so
+ * are a thinking budget and disabled thinking on Opus 5.5 and Fable; a booking agent that sends one never books.
+ * The client here refuses what the API refuses and returns a scripted reply: no model is called.
+ */
+describe('the Claude adapter', () => {
+  const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2', 'claude-haiku-5-5'];
+  const STRICT = /^claude-(sonnet-5-5|opus-5-5|fable-5-[12])$/;
+
+  function apiLike(content: { type: string; name?: string; text?: string; input?: Record<string, unknown> }[]) {
+    const bodies: Record<string, any>[] = [];
+    const client: MessagesClient = {
+      messages: {
+        async create(body: Record<string, any>) {
+          bodies.push(body);
+          const choice = body.tool_choice?.type;
+          if ((choice === 'any' || choice === 'tool') && STRICT.test(body.model)) throw Object.assign(new Error('400 tool_choice: type "tool" and "any" are not supported for this model.'), { status: 400 });
+          if (body.thinking?.budget_tokens !== undefined || body.thinking?.type === 'enabled') throw Object.assign(new Error('400 thinking budgets are not supported for this model.'), { status: 400 });
+          if (body.thinking?.type === 'disabled' && STRICT.test(body.model)) throw Object.assign(new Error('400 thinking cannot be disabled for this model.'), { status: 400 });
+          if (body.messages?.at(-1)?.role === 'assistant') throw Object.assign(new Error('400 assistant prefill is not supported.'), { status: 400 });
+          return { content };
+        },
+      },
+    };
+    return { client, bodies };
+  }
+
+  const fields = [{ name: 'service', label: 'Service', kind: 'choice' as const, required: true, options: [{ value: 'drain', label: 'Drain cleaning' }] }];
+  const messages = [{ role: 'user' as const, content: 'Can someone clear my kitchen drain on Tuesday?' }];
+
+  it.each(MODELS)('sends a request %s takes: auto tool choice, one call at most, no thinking override', async (model) => {
+    const { client, bodies } = apiLike([{ type: 'tool_use', name: 'details', input: { values: { service: 'drain' } } }]);
+    await expect(claudeModel(client, model).decide({ system: 'Book.', messages, fields })).resolves.toEqual({ action: 'details', values: { service: 'drain' } });
+    expect(bodies[0].tool_choice).toEqual({ type: 'auto', disable_parallel_tool_use: true });
+    expect(bodies[0]).not.toHaveProperty('thinking');
+  });
+
+  it('takes a reply in words as its question, and a hand-back as a hand-back', async () => {
+    const asked = apiLike([{ type: 'text', text: 'Which morning suits you?' }]);
+    expect(await claudeModel(asked.client, 'claude-sonnet-5-5').decide({ system: 'Book.', messages, fields })).toEqual({ action: 'ask', question: 'Which morning suits you?' });
+    const back = apiLike([{ type: 'tool_use', name: 'hand_back', input: { outcome: 'transferred', note: 'Wants a quote.', message: 'Passing you back.' } }]);
+    expect(await claudeModel(back.client, 'claude-sonnet-5-5').decide({ system: 'Book.', messages, fields })).toEqual({ action: 'hand_back', outcome: 'transferred', note: 'Wants a quote.', message: 'Passing you back.' });
+  });
+
+  it('the details tool books nothing itself: the agent confirms first', async () => {
+    // What the model is told the tool does: the agent shows a summary and books only on the visitor's yes.
+    const { client, bodies } = apiLike([{ type: 'text', text: '?' }]);
+    await claudeModel(client, 'claude-sonnet-5-5').decide({ system: 'Book.', messages, fields });
+    const details = (bodies[0].tools as { name: string; description: string }[]).find((t) => t.name === 'details');
+    expect(details?.description).toMatch(/summary to confirm before anything is booked/);
+  });
+});

@@ -94,9 +94,12 @@
     {
       "id": "happening",
       "group": "Events",
-      "phase": 2,
+      "phase": 1,
       "anchors": [
         "Event",
+        "CourseInstance"
+      ],
+      "deferred": [
         "CourseInstance"
       ],
       "lead": [
@@ -231,6 +234,50 @@
   },
   "media": {
     "embedHosts": []
+  },
+  "happening": {
+    "kinds": {
+      "ConferenceEvent": "Conference",
+      "MusicEvent": "Concert",
+      "ScreeningEvent": "Screening",
+      "TheaterEvent": "Theater",
+      "ExhibitionEvent": "Exhibition",
+      "ComedyEvent": "Comedy",
+      "DanceEvent": "Dance",
+      "EventSeries": "Event series"
+    },
+    "status": {
+      "cancelled": "Cancelled",
+      "postponed": "Postponed",
+      "rescheduled": "Rescheduled",
+      "movedOnline": "Moved online",
+      "past": "Past"
+    },
+    "rescheduledFrom": "Moved from {date}",
+    "online": "Online",
+    "partOf": "Part of {name}",
+    "by": "By {names}",
+    "with": "With {names}",
+    "more": "{n} more",
+    "access": {
+      "from": "From {price}",
+      "soldOut": "Sold out",
+      "onSale": "On sale {date}",
+      "included": "With a pass"
+    },
+    "actions": {
+      "tickets": "Get tickets",
+      "register": "Register",
+      "calendar": "Add to calendar",
+      "directions": "Directions",
+      "venue": "Venue page"
+    },
+    "parts": {
+      "Festival": "Days",
+      "ConferenceEvent": "Sessions",
+      "default": "Schedule"
+    },
+    "showAll": "Show all {n}"
   },
   "types": {
     "3DModel": "media",
