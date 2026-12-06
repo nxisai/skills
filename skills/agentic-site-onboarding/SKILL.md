@@ -69,7 +69,7 @@ You are running where the site's source lives. That is the reason this can be do
 | Credits, when the balance is short | 8, and any billed run | Each credit pack with its credits and price, a narrower scope, and Cancel |
 | The structured data and its scope | 8 | The mode, all pages or a path cluster with its count, and Cancel |
 | The data processing agreement | 12 | Accept for the organization, accept for this site's legal entity, or Cancel |
-| Where submissions land | 9, 12 | Build a receiver in this project, an existing endpoint, or Cancel |
+| Where submissions land | 9, 12 | For bookings through Calendly, Connect Calendly first; then build a receiver in this project, an existing endpoint, or Cancel |
 | Which connection a hosted agent sends through | 12 | Each of the site's connections, or a new one first |
 | A connection's address and name, a label visitors read | 9, 12 | What the user gives or confirms; never a value you made up |
 | Changing a committed file for a test host | 4, 5, 10, 11 | Change it, keep the change out of the shared files, or Cancel (see "A host that isn't production") |
@@ -367,6 +367,7 @@ Then `nxis mcp public on` (`nxis_enable_public_mcp`). This makes the published r
 **Routing actions is optional; skip it on most first setups.** An action that runs on the site's own pages (its booking form, its quote form) stays there: `nxis actions bind <action|default> --self-page` (`nxis_bind_mcp_action`). When the user wants submissions to reach their own servers instead (a booking system, a quote inbox), route them through a **connection**: a name, an https address and one signing secret, shared by every action and hosted agent that sends there.
 
 1. `nxis connections list` (`nxis_list_connections`). Reuse one that already points at the right address
+   - **Bookings through Calendly.** When the submissions are bookings, ask first whether the business schedules with a service. If it's Calendly, offer **Connect Calendly** first, before building a receiver or using an existing endpoint: `nxis actions bind booking --gateway calendly` (`nxis_connect_gateway`, then `nxis_bind_mcp_action` with `provider: "calendly"`). Nothing to build, deploy or keep secret: the owner approves access on Calendly's page and picks an event type. See **hosted-agents** step 4 for what to tell the user (Calendly sends the emails; paid event types, routing forms and required questions can't be booked this way; some plans cap the bookings apps can make each day, and visitors then get the booking page)
 2. **Otherwise, a choice.** Look in the project for a receiver first: a handler that verifies `x-nxis-signature` or reads `NXIS_ACTION_SECRET`. A new site usually has none. Then put it to the user as a structured choice, and stop:
 
    > 1. **Build one in this project**: a route here that receives submissions and checks they come from NxisAI; you choose where they go (an email, a webhook, a database)

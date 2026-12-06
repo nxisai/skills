@@ -157,6 +157,24 @@ An agent with a `connection` prerequisite sends what visitors ask for (a quote r
 
 On the local MCP server, each step here is a tool: `nxis_list_connections`, `nxis_create_connection` with `write_env` (and `env_name` when the receiver reads another name), `nxis_test_connection`, and `nxis_rotate_connection_secret` with `write_env`. Always pass `write_env` when the receiver is in this project: without it the tool returns `signing_secret`. The server asks the user its own yes before creating. Routing the agent through the connection is `connection` on `nxis_enable_agent` (step 6), and when it is left out the server asks the user which connection in a dialog.
 
+**Booking: ask what the business schedules with first.** Before looking for a receiver, ask whether the business already books through a scheduling service. When it's **Calendly**, offer **Connect Calendly** first, before **Build one in this project** and **An existing endpoint**:
+
+> 1. **Connect Calendly**: visitors book into one of your Calendly event types. You approve access on Calendly; nothing to build or deploy
+> 2. **Build one in this project**: …
+> 3. **An existing endpoint**: …
+> 4. **Cancel**
+
+On the CLI, one command connects and routes the Booking agent: `nxis actions bind booking --gateway calendly --json`. It prints Calendly's consent link (the user approves on Calendly's own page; the link works for 10 minutes), waits for the approval, then offers the account's event types as a choice. Pass `--event-type <name|uri>` only when the user already named one. On the MCP server: `nxis_connect_gateway` with `provider: "calendly"` returns the consent link to show the user; call it again with `wait: true` for the `grant_id` once they've approved. `nxis_list_preset_choices` lists the event types, and `nxis_bind_mcp_action` with `route: "gateway"`, `provider: "calendly"`, `grant_id` and `event_type` saves it. The same connection can be made on its own with `nxis connections create --calendly` (`nxis_create_connection` with `kind: "calendly"` locally) and routed with `nxis connections route booking <name>`. Put the event types to the user as a choice and never pick one for them; an unknown or unbookable one exits 2 with `event_type_not_found` or `event_type_unbookable` and the list of choices.
+
+Tell the user what to expect, in a few lines:
+
+- Availability checks and bookings run through the Calendly event type they chose; the booking tool and the event type are set for them
+- Calendly sends the confirmation emails, with its own reschedule and cancel links
+- Paid event types, routing forms and event types with required questions can't be booked this way: they are listed with why
+- Calendly limits how many bookings apps can make each day on some plans; when that happens, visitors get the event type's booking page instead
+
+A Calendly connection has no address or secret: there is nothing to write to an env file, and `nxis_test_connection` (`nxis connections test <name>`) checks tomorrow's open times instead of sending a signed call. `nxis actions route status booking` shows its account, event type and status, with what to do when Calendly access was lost (reconnect) or an event type can't be booked anymore (choose another). Calendly isn't offered for Quote: a Calendly connection only takes bookings.
+
 1. **See what exists.** `nxis_list_connections` (`nxis connections list --json`): each connection's `name`, address, `default`, and what uses it (`used_by.agents`, `used_by.action_types`). Offer the one that already receives these requests first
 2. **Look for a receiver in this project.** Search the code for a handler that verifies `x-nxis-signature` or reads `NXIS_ACTION_SECRET` (an API route, a function under `netlify/functions/` or `api/`, a Worker, an Express or Fastify route). A new site usually has none
 3. **Put the choice to the user** (the harness's structured choice, or a numbered list, then stop). On the local server, when the site already has connections whose receivers take these requests, you can skip this choice: test them with `nxis_test_connection`, then `nxis_enable_agent` without `connection` offers them, and "create a new one first", in its dialog (which returns `connection_required` with `next` on that pick). Otherwise, the existing connections from 1 first, then:
@@ -428,6 +446,8 @@ On the local MCP server (`nxis mcp serve`), every step is a tool. On the CLI tra
 | `nxis_test_connection` `{site?, connection, action?, turn_on_checks?}` | `nxis connections test <name\|id> [--action <type>] [--turn-on-checks]` | A signed check call to the receiver, its `verdict`, `answers_checks` and `check_support_off`; with the flag, check support turned on |
 | `nxis_bind_connection` `{site?, action, connection}` | `nxis actions bind <action\|default> --connection <name>` | An action's or the default route through a connection; a yes |
 | `nxis_delete_connection` `{site?, connection}` | `nxis connections delete <name\|id>` | Delete one nothing uses, such as a tunnel's; a yes |
+| `nxis_connect_gateway` `{site?, provider: "calendly", wait?}`, `nxis_list_preset_choices`, `nxis_bind_mcp_action` `{route: "gateway", provider, grant_id, event_type}` | `nxis actions bind booking --gateway calendly [--event-type <name\|uri>]` | Connect Calendly for Booking: the consent link, the event types, then the route; the user approves on Calendly |
+| `nxis_route_status`, `nxis_route_test` | `nxis actions route status\|test\|disconnect [booking]` | A Calendly route's account, event type and status; a check for tomorrow; disconnecting it |
 | `nxis_bind_mcp_action` `{site?, enabled: true}` | `nxis actions on` | Turn the site's actions back on, keeping every route |
 | `nxis_mcp_settings`, `nxis_enable_public_mcp` | `nxis mcp settings`, `nxis mcp public on` | The site's MCP server, which agents that answer from the site's records read |
 | `nxis_list_types`, `nxis_publish_entities` | `nxis types`, `nxis publish` | What is published, and publishing drafts |
